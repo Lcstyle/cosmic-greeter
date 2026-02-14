@@ -280,6 +280,7 @@ pub enum Message {
     Submit(String),
     Surface(surface::Action),
     Suspend,
+    Resume,
     TimeAppletConfig(TimeAppletConfig),
     Error(String),
     Lock,
@@ -1086,6 +1087,72 @@ impl cosmic::Application for App {
                         tracing::error!("failed to suspend: {:?}", err);
                         cosmic::task::message(cosmic::Action::App(Message::Error(err.to_string())))
                     });
+            }
+            Message::Resume => {
+                if !matches!(self.state, State::Locked { .. }) {
+                    return Task::none();
+                }
+
+                let mut commands = Vec::new();
+                let outputs: Vec<WlOutput> = self.common.surface_ids.keys().cloned().collect();
+
+                for output in &outputs {
+                    if let Some(old_surface_id) = self.common.surface_ids.get(output) {
+                        self.common.surface_names.remove(old_surface_id);
+                        self.common.surface_images.remove(old_surface_id);
+                        self.common.window_size.remove(old_surface_id);
+                        commands.push(destroy_lock_surface(*old_surface_id));
+                    }
+                }
+                self.common.surface_ids.clear();
+
+                for output in outputs {
+                    let new_surface_id = SurfaceId::unique();
+                    self.common.surface_ids.insert(output.clone(), new_surface_id);
+                    commands.push(get_lock_surface(new_surface_id, output.clone()));
+
+                    if let Some((rect, name)) = self
+                        .common
+                        .subsurface_rects
+                        .get(&output)
+                        .copied()
+                        .zip(self.common.output_names.get(&output))
+                    {
+                        let name = name.clone();
+                        self.common
+                            .surface_names
+                            .insert(new_surface_id, name.clone());
+                        let subsurface_id = SurfaceId::unique();
+                        self.common
+                            .surface_names
+                            .insert(subsurface_id, name.clone());
+                        let text_input_id = widget::Id::new(format!("input-{name}"));
+                        self.common.text_input_ids.insert(name, text_input_id);
+
+                        let msg = cosmic::surface::action::subsurface(
+                            move |_: &mut App| SctkSubsurfaceSettings {
+                                parent: new_surface_id,
+                                id: subsurface_id,
+                                loc: Point::new(rect.x, rect.y),
+                                size: Some(Size::new(rect.width, rect.height)),
+                                z: 10,
+                                steal_keyboard_focus: true,
+                                gravity: Gravity::BottomRight,
+                                offset: (0, 0),
+                                input_zone: None,
+                            },
+                            Some(Box::new(move |app: &App| {
+                                app.menu(subsurface_id).map(cosmic::Action::App)
+                            })),
+                        );
+                        commands.push(cosmic::task::message(cosmic::Action::Cosmic(
+                            cosmic::app::Action::Surface(msg),
+                        )));
+                    }
+                }
+
+                self.common.update_wallpapers(&self.flags.user_data);
+                return Task::batch(commands);
             }
             Message::TimeAppletConfig(config) => {
                 self.flags.user_data.time_applet_config = config;

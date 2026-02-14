@@ -99,8 +99,8 @@ pub async fn handler(msg_tx: &mut mpsc::Sender<Message>) -> Result<(), Box<dyn E
                                 if inhibit_opt.is_none() {
                                     inhibit_opt = Some(inhibit(&manager).await?);
                                 }
-                                // Immediately update time when resuming from sleep.
                                 msg_tx.send(Message::Common(common::Message::Tick)).await?;
+                                msg_tx.send(Message::Resume).await?;
                             }
                         },
                         Err(err) => {
