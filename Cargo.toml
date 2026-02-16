@@ -144,15 +144,15 @@ features = ["output", "randr"]
 path = "cosmic-greeter-config"
 
 [workspace.dependencies.cosmic-config]
-git = "https://github.com/pop-os/libcosmic"
+path = "../libcosmic/cosmic-config"
 default-features = false
 
 [workspace.dependencies.cosmic-theme]
-git = "https://github.com/pop-os/libcosmic"
+path = "../libcosmic/cosmic-theme"
 default-features = false
 
 [workspace.dependencies.libcosmic]
-git = "https://github.com/pop-os/libcosmic"
+path = "../libcosmic"
 default-features = false
 
 [patch."https://github.com/smithay/client-toolkit.git"]
